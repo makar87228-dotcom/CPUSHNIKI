@@ -6,7 +6,7 @@ case "${1:-}" in
     cat <<'JSON'
 {
   "protocol_version": "1.0",
-  "supported_tasks": ["T2", "T3", "T4"],
+  "supported_tasks": ["T2", "T3", "T4", "T5"],
   "self_trained_rl": true,
   "preferred_speed_mps": 0.55
 }
@@ -43,8 +43,30 @@ JSON
     exec python3 /home/appuser/ws/odom_node.py
     ;;
   T5)
-    echo "Task $1 is not implemented yet" >&2
-    exit 1
+    set +u
+    source /opt/ros/humble/setup.bash
+    set -u
+    python3 /home/appuser/ws/odom_node.py &
+    PIDS=($!)
+    python3 /home/appuser/ws/aruco_node.py &
+    PIDS+=($!)
+    python3 /home/appuser/ws/door_assist.py &
+    PIDS+=($!)
+    ros2 launch slam_toolbox online_async_launch.py \
+      use_sim_time:=True \
+      slam_params_file:=/home/appuser/ws/config/slam_params.yaml &
+    PIDS+=($!)
+    ros2 launch nav2_bringup navigation_launch.py \
+      use_sim_time:=True \
+      autostart:=True \
+      params_file:=/home/appuser/ws/config/nav2_params.yaml &
+    PIDS+=($!)
+    trap 'kill -TERM "${PIDS[@]}" 2>/dev/null || true' INT TERM
+    wait -n "${PIDS[@]}"
+    EXIT_CODE=$?
+    kill -TERM "${PIDS[@]}" 2>/dev/null || true
+    wait 2>/dev/null || true
+    exit "$EXIT_CODE"
     ;;
   *)
     echo "Usage: /entrypoint.sh {ping|T2|T3|T4|T5}" >&2

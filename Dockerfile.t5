@@ -1,0 +1,24 @@
+FROM cpushniki:t3
+
+USER root
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ros-humble-navigation2 \
+        ros-humble-nav2-bringup \
+        ros-humble-slam-toolbox \
+    && pip3 install --no-cache-dir opencv-contrib-python-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN sed -i "s/'cmd_vel'/'cmd_vel_raw'/g" /opt/ros/humble/share/nav2_bringup/launch/navigation_launch.py
+COPY entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod 755 /entrypoint.sh
+
+WORKDIR /home/appuser/ws
+COPY config ./config
+COPY aruco_node.py ./aruco_node.py
+COPY odom_node.py ./odom_node.py
+COPY door_assist.py ./door_assist.py
+RUN chown -R appuser:appuser /home/appuser && chmod 755 ./aruco_node.py ./door_assist.py
+
+USER appuser

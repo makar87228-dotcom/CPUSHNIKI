@@ -145,8 +145,10 @@ class LidarImuOdomNode(Node):
                 yaw_mid = self.yaw + 0.5 * wz_used * dt
                 c = math.cos(yaw_mid)
                 s = math.sin(yaw_mid)
-                self.x += (self.vx_body * c - self.vy_body * s) * dt
-                self.y += (self.vx_body * s + self.vy_body * c) * dt
+                vx_c = max(-0.55, min(0.60, self.vx_body))
+                vy_c = max(-0.30, min(0.30, self.vy_body))
+                self.x += (vx_c * c - vy_c * s) * dt
+                self.y += (vx_c * s + vy_c * c) * dt
                 self.yaw = normalize_angle(self.yaw + wz_used * dt)
 
         self.last_imu_time = t
@@ -312,6 +314,14 @@ class LidarImuOdomNode(Node):
                 self.vy_body = (1.0 - alpha) * self.vy_body + alpha * vy_inst
                 self.wz = (1.0 - alpha) * self.wz + alpha * wz_inst
 
+            step_d = math.hypot(x_new - self.last_icp_x, y_new - self.last_icp_y)
+            max_phys_step = max(0.03, 0.60 * dt) if (0.0 < dt < 0.35) else 0.08
+            if step_d > max_phys_step:
+                scale = max_phys_step / step_d
+                x_new = self.last_icp_x + (x_new - self.last_icp_x) * scale
+                y_new = self.last_icp_y + (y_new - self.last_icp_y) * scale
+            yaw_diff = normalize_angle(yaw_new - self.yaw)
+            yaw_new = normalize_angle(self.yaw + max(-0.02, min(0.02, yaw_diff)))
             self.x = x_new
             self.y = y_new
             self.yaw = yaw_new
