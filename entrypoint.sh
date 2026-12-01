@@ -46,15 +46,14 @@ JSON
     set +u
     source /opt/ros/humble/setup.bash
     set -u
-    python3 /home/appuser/ws/odom_node.py &
+    ros2 run tf2_ros static_transform_publisher 0 0 0 0 0 0 map odom \
+      --ros-args -p use_sim_time:=true &
     PIDS=($!)
+    python3 /home/appuser/ws/odom_node.py &
+    PIDS+=($!)
     python3 /home/appuser/ws/aruco_node.py &
     PIDS+=($!)
-    python3 /home/appuser/ws/door_assist.py &
-    PIDS+=($!)
-    ros2 launch slam_toolbox online_async_launch.py \
-      use_sim_time:=True \
-      slam_params_file:=/home/appuser/ws/config/slam_params.yaml &
+    python3 /home/appuser/ws/tools/scan_relay.py &
     PIDS+=($!)
     ros2 launch nav2_bringup navigation_launch.py \
       use_sim_time:=True \

@@ -1,24 +1,45 @@
-FROM cpushniki:t3
+FROM registry.cookcloud.ru/base_images/ros2-base-humble-amd64:v1.0.1
 
-USER root
-ENV DEBIAN_FRONTEND=noninteractive
+ENV DEBIAN_FRONTEND=noninteractive \
+    RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    PYTHONDONTWRITEBYTECODE=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        ros-humble-rmw-cyclonedds-cpp \
+        ros-humble-tf2 \
+        ros-humble-tf2-ros \
         ros-humble-navigation2 \
         ros-humble-nav2-bringup \
         ros-humble-slam-toolbox \
-    && pip3 install --no-cache-dir opencv-contrib-python-headless \
+        python3-pip \
+    && pip3 install --no-cache-dir "numpy<2" mujoco scipy "opencv-contrib-python-headless<4.11" \
     && rm -rf /var/lib/apt/lists/*
 
-RUN sed -i "s/'cmd_vel'/'cmd_vel_raw'/g" /opt/ros/humble/share/nav2_bringup/launch/navigation_launch.py
+RUN useradd -m -U -s /bin/bash appuser
+
+COPY unitree_go_pkg/unitree_go /opt/unitree_go
 COPY entrypoint.sh /entrypoint.sh
-RUN sed -i 's/\r$//' /entrypoint.sh && chmod 755 /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod 755 /entrypoint.sh \
+    && chmod -R a+rX /opt/unitree_go
 
 WORKDIR /home/appuser/ws
-COPY config ./config
-COPY aruco_node.py ./aruco_node.py
+COPY model ./model
+COPY rl_training/artifacts/best_policy_weights.npz ./policy_weights.npz
+COPY safety_filter.py ./safety_filter.py
 COPY odom_node.py ./odom_node.py
-COPY door_assist.py ./door_assist.py
-RUN chown -R appuser:appuser /home/appuser && chmod 755 ./aruco_node.py ./door_assist.py
+COPY rl_node.py ./rl_node.py
+COPY aruco_node.py ./aruco_node.py
+COPY config ./config
+COPY tools ./tools
+RUN chown -R appuser:appuser /home/appuser \
+    && chmod 755 /home/appuser /home/appuser/ws ./safety_filter.py ./odom_node.py ./rl_node.py ./aruco_node.py \
+    && chmod -R a+rX /home/appuser/ws
 
 USER appuser
+ENV HOME=/tmp \
+    ROS_HOME=/tmp/.ros
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["ping"]
